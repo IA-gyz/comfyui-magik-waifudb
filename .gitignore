@@ -1,2 +1,8 @@
 __pycache__/
 *.pyc
+
+character_db_modular.sqlite
+_character_db_modular*
+character_db_modular.sqlite.backup-*
+*.sqlite-wal
+*.sqlite-shm
