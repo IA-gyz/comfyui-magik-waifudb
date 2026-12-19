@@ -1,5 +1,21 @@
 import { app } from "../../scripts/app.js";
 
+function addExportModeToggle(modal) {
+    const select = modal.querySelector("#magikExportMode");
+    if (!select) return;
+    const group = document.createElement("span"); group.setAttribute("role", "group"); group.setAttribute("aria-label", "Export format");
+    group.style.cssText = "display:inline-flex;gap:6px;margin-left:12px;";
+    const buttons = [];
+    const sync = () => buttons.forEach(({button, value}) => { const active = select.value === value; button.setAttribute("aria-pressed", String(active)); button.style.background = active ? "#245c45" : "#222"; });
+    for (const [value, label] of [["tags", "Tags"], ["nl", "Natural language"], ["both", "Both"]]) {
+        const button = document.createElement("button"); button.type = "button"; button.textContent = label;
+        button.style.cssText = "padding:8px 12px;color:white;border:1px solid #526079;border-radius:8px;cursor:pointer;font:inherit;";
+        button.onclick = () => { select.value = value; sync(); select.dispatchEvent(new Event("change", {bubbles:true})); };
+        buttons.push({button, value}); group.appendChild(button);
+    }
+    select.hidden = true; select.parentElement.appendChild(group); select.addEventListener("change", sync); sync();
+}
+
 // ---------------------------------------------------------------------------
 // Automated Stylsheet Pipeline Injection
 // ---------------------------------------------------------------------------
@@ -869,13 +885,23 @@ function writeTagsToNode(node, modal, selectionList) {
         widget.value = newText;
     }
     widget.callback?.(widget.value);
+    const nlWidget = node.widgets.find(w => w.name === "character_nl");
+    const nl = chars.map(c => [c.nl_girl_description, c.nl_clothing].filter(Boolean).join(" ")).filter(Boolean).join("\n\n");
+    if (nlWidget) { nlWidget.value = appendMode && nlWidget.value.trim() && nl ? nlWidget.value.trimEnd() + "\n\n" + nl : nl; nlWidget.callback?.(nlWidget.value); }
+    const exportWidget = node.widgets.find(w => w.name === "export_format");
+    if (exportWidget) { exportWidget.value = modal.querySelector("#magikExportMode")?.value || "tags"; exportWidget.callback?.(exportWidget.value); }
     node.setDirtyCanvas(true, true);
     return true;
 }
 
 function buildPreviewText(chars, modal) {
     const enforce = modal.querySelector("#magikEnforceLarge")?.checked ?? false;
-    return chars.map(c => buildTagsForChar(c, modal, enforce).join(", ")).join(",\n\n");
+    const mode = modal.querySelector("#magikExportMode")?.value || "tags";
+    return chars.map(c => {
+        const tags = buildTagsForChar(c, modal, enforce).join(", ");
+        const nl = [c.nl_girl_description, c.nl_clothing].filter(Boolean).join(" ");
+        return mode === "nl" ? nl : mode === "both" ? [tags, nl].filter(Boolean).join("\n") : tags;
+    }).join("\n\n");
 }
 function updateLivePreview(modal, chars) {
     const el = modal.querySelector("#magikLivePreview");
@@ -904,13 +930,14 @@ function wirePreview(modal, chars) {
         }
         refreshSelection(modal, chars);
     });
-    modal.querySelectorAll("#includeCheckboxes input, #magikEnforceLarge").forEach(el =>
+    modal.querySelectorAll("#includeCheckboxes input, #magikEnforceLarge, #magikExportMode").forEach(el =>
         el.addEventListener("change", () => refreshSelection(modal, chars)));
     refreshSelection(modal, chars);
 }
 
 // Checkbox Fragment Template
 const CHECKBOX_HTML = `
+    <label>Export format <select id="magikExportMode"><option value="tags">Tags</option><option value="nl">Natural language</option><option value="both">Both</option></select></label>
     <div class="waifudb-checkbox-container">
         <div id="includeCheckboxes" class="waifudb-checkbox-grid">
             <label><input type="checkbox" data-cols="breast_size" checked> Breast Size</label>
@@ -1163,6 +1190,9 @@ async function openSearchPanel(node, filtersData) {
 
     const selectionData = [];
     const selListEl = modal.querySelector("#magikSelectionList");
+    const exportMode = modal.querySelector("#magikExportMode");
+    if (exportMode) exportMode.value = node.widgets.find(w => w.name === "export_format")?.value || "tags";
+    addExportModeToggle(modal);
     wirePreview(modal, selectionData);
 
     function renderSelectionRow(charData) {
@@ -1461,6 +1491,9 @@ async function openTraitPanel(node, filtersData) {
     }
     const selectionData = [];
     const selListEl = modal.querySelector("#magikSelectionList");
+    const exportMode = modal.querySelector("#magikExportMode");
+    if (exportMode) exportMode.value = node.widgets.find(w => w.name === "export_format")?.value || "tags";
+    addExportModeToggle(modal);
     wirePreview(modal, selectionData);
 
     function renderSelectionRow(charData) {

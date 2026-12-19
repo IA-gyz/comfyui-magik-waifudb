@@ -6,3 +6,4 @@ _character_db_modular*
 character_db_modular.sqlite.backup-*
 *.sqlite-wal
 *.sqlite-shm
+assets/thumbs/

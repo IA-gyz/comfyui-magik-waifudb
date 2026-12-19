@@ -38,6 +38,10 @@ The optional integer socket **Index override** replaces `character_tags` at exec
 
 The override returns one full character prompt, including identity, physical traits, clothing, accessories and other tags. Formatting follows the frontend rules (escaped parentheses, spaces instead of underscores, deduplicated tags, secondary hair color only for multicolored hair). Browser modal checkboxes and the large-breasts override do not apply; values come from the database. Adding or deleting earlier records can shift positional indexes.
 
+## Export format
+
+The **Export format** control (Tags / Natural language / Both) mirrors the node's `export_format` widget. The search modal exposes it as a button group; changes sync the widget and the live preview in both directions. Tags mode outputs the comma-separated tag prompt, Natural language mode outputs the database `nl_girl_description`/`nl_clothing` prose, and Both outputs the tags followed by the prose. Manual prompts pass through unchanged except for the selected mode.
+
 ## Face prompt output
 
 The second string output **Face prompt** filters the effective prompt in both manual and Index override modes. It retains character identity, hair, eyes, facial features and expressions, ears/horns, makeup, facial hair, and recognized head accessories such as hats, crowns, hair ornaments, glasses and earrings. Body traits, clothing and non-head accessories are excluded. The full `prompt_tags` output is unchanged.
@@ -48,6 +52,12 @@ Hair-length conflict rule: when one character's assembled tags contain both `lon
 
 ## Full-picture previews
 
-The supplied updated database paths use `/mnt/KIOXIA_2To/Ressources/THUMBS/00000-name-.webp`, indexed from zero in `char_id` order. Character IDs are unchanged. Names are preserved from the character-name portion of the previous filenames, including their filesystem-safe punctuation.
+The supplied updated database paths use `/mnt/KIOXIA_2To/Ressources/THUMBS/00000-name-.webp`, indexed from zero in `char_id` order. Character IDs are unchanged. When the picture directory lives elsewhere on the host, set the `MAGIK_WAIFUDB_THUMBS_ROOT` environment variable before starting ComfyUI; it replaces the default lookup directory used by the relocated-picture fallback. Names are preserved from the character-name portion of the previous filenames, including their filesystem-safe punctuation.
 
-Landscape pictures are displayed uncropped. Small list images use server-generated WebP previews up to 240 × 102; hover previews use up to 1440 × 608 and fit the viewport. Clicking a dropdown image opens the original file. Preview encoding uses Pillow (already used by ComfyUI) and a bounded 128-entry cache keyed by source file modification time and size. Browser image caching is one hour. The source pictures and their resolution are unchanged.
+Landscape pictures are displayed uncropped. Small list images use server-generated WebP previews up to 240 × 102; hover previews use up to 1440 × 608 and fit the viewport. Clicking a dropdown image opens the original file. Preview encoding uses Pillow (already used by ComfyUI) and a bounded 128-entry cache keyed by source file modification time and size. Browser image caching is one hour. The current production picture set was re-encoded on 2026-12-19 to WebP quality 82 at a maximum width of 1920 px (LANCZOS downscale; filenames unchanged, so database paths are untouched).
+
+## Bundled pictures (assets/thumbs)
+
+The pack can carry its own pictures in `assets/thumbs/`, one file per character named exactly as the database records it (the basename of `thumbnail_path`). When present, a bundled picture always wins over host-specific paths, which keeps the pack portable: copying the pack to another host serves the same images with no external directory and no database edits. Resolution order: bundled asset → stored absolute path → relocated-picture fallbacks (`MAGIK_WAIFUDB_THUMBS_ROOT`). Characters without a bundled file (currently one) fall back like before and 404 only when nothing matches.
+
+The bundle is distribution data, not source: it is excluded from git (like the database) and shipped inside the release ZIP, which therefore carries the pictures alongside `character_db_modular.sqlite`.

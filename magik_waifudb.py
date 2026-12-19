@@ -14,6 +14,17 @@ from comfy_api.latest import io
 
 DB_PATH = os.path.join(os.path.dirname(__file__), "character_db_modular.sqlite")
 
+# Directory holding the character pictures referenced by thumbnail_path.
+# Override with MAGIK_WAIFUDB_THUMBS_ROOT when the directory lives elsewhere
+# on the host; the default matches the database's recorded paths.
+THUMBS_ROOT = os.environ.get("MAGIK_WAIFUDB_THUMBS_ROOT", "/mnt/KIOXIA_2To/Ressources/THUMBS")
+
+# Optional thumbnails bundled with the pack. Files are named exactly as the
+# database records them, so a bundled picture wins over host-specific paths
+# and keeps the pack portable. Excluded from git (like the database); the
+# distribution ZIP carries it.
+ASSETS_THUMBS_DIR = os.path.join(os.path.dirname(__file__), "assets", "thumbs")
+
 # ---------------------------------------------------------------------------
 # Schema version check — runs at import and refreshes after database changes.
 # Prints a clear error to the ComfyUI console if the DB is outdated so the
@@ -817,8 +828,10 @@ def _resized_picture(path, mtime_ns, byte_size, size):
         return output.getvalue()
 
 
-def resolve_relocated_picture(path, directory="/mnt/KIOXIA_2To/Ressources/THUMBS"):
+def resolve_relocated_picture(path, directory=None):
     """Resolve legacy filename spelling, preserving literal filenames on disk."""
+    if directory is None:
+        directory = THUMBS_ROOT
     basename = os.path.basename(path)
     exact = os.path.join(directory, basename)
     if os.path.isfile(exact):
@@ -840,6 +853,38 @@ def resolve_relocated_picture(path, directory="/mnt/KIOXIA_2To/Ressources/THUMBS
         if len(candidates) == 1:
             return os.path.join(directory, candidates[0])
     return None
+
+
+def resolve_pack_picture(thumbnail_path):
+    """Return the bundled picture for a stored thumbnail_path, or None.
+
+    Bundled files use the database's exact basenames, so this is a single
+    file check with no directory scan.
+    """
+    if not thumbnail_path:
+        return None
+    candidate = os.path.join(ASSETS_THUMBS_DIR, os.path.basename(thumbnail_path))
+    return candidate if os.path.isfile(candidate) else None
+
+
+def resolve_picture_path(thumbnail_path):
+    """Resolve a stored thumbnail_path to a file on disk, or None.
+
+    Bundled pack assets win (portable, named exactly as recorded); otherwise
+    the stored path is used, with the relocated-picture fallbacks for
+    renamed or escaped spellings.
+    """
+    pack_picture = resolve_pack_picture(thumbnail_path)
+    if pack_picture is not None:
+        return pack_picture
+    if not thumbnail_path:
+        return None
+    path = thumbnail_path
+    if not os.path.isabs(path):
+        path = os.path.join(os.path.dirname(DB_PATH), path)
+    if os.path.isfile(path):
+        return path
+    return resolve_relocated_picture(path)
 
 
 @PromptServer.instance.routes.get("/custom_character_search/thumbnail/{char_id}")
@@ -873,16 +918,9 @@ async def get_thumbnail(request):
     if not row or not row["thumbnail_path"]:
         return web.Response(status=404, text="No thumbnail")
 
-    path = row["thumbnail_path"]
-    if not os.path.isabs(path):
-        path = os.path.join(os.path.dirname(DB_PATH), path)
-    if not os.path.isfile(path):
-        # Relocated pictures: preserve the database filename literally on Linux.
-        relocated = resolve_relocated_picture(path)
-        if relocated:
-            path = relocated
-        else:
-            return web.Response(status=404, text="File not found on disk")
+    path = resolve_picture_path(row["thumbnail_path"])
+    if path is None:
+        return web.Response(status=404, text="File not found on disk")
 
     ext = os.path.splitext(path)[1].lower()
     content_type = {
